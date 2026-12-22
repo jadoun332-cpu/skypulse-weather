@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyPulse — Weather & Safety</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#0284c7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="SkyPulse" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+    :root {
+      --bg-top: #e8f1f8;
+      --bg-bottom: #f7fafc;
+      --surface: #ffffff;
+      --surface-soft: #f1f5f9;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --ink-subtle: #64748b;
+      --accent: #0284c7;
+      --border: rgba(15, 23, 42, 0.08);
+    }
+
+    body.mood-clear {
+      --bg-top: #dbeafe;
+      --bg-bottom: #fef9ef;
+      --accent: #0284c7;
+    }
+    body.mood-heat {
+      --bg-top: #ffedd5;
+      --bg-bottom: #fff7ed;
+      --accent: #ea580c;
+    }
+    body.mood-rain, body.mood-storm {
+      --bg-top: #cbd5e1;
+      --bg-bottom: #e2e8f0;
+      --accent: #2563eb;
+    }
+    body.mood-cold {
+      --bg-top: #e0f2fe;
+      --bg-bottom: #f0f9ff;
+      --accent: #0369a1;
+    }
+    body.mood-smog {
+      --bg-top: #e5e7eb;
+      --bg-bottom: #f5f5f4;
+      --accent: #4b5563;
+    }
+    body.mood-night {
+      --bg-top: #0f172a;
+      --bg-bottom: #1e293b;
+      --surface: #1e293b;
+      --surface-soft: #273549;
+      --ink: #f8fafc;
+      --ink-muted: #cbd5e1;
+      --ink-subtle: #94a3b8;
+      --accent: #38bdf8;
+      --border: rgba(255, 255, 255, 0.09);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      color: var(--ink);
+      min-height: 100vh;
+      transition: background 0.7s ease, color 0.4s ease;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.05);
+      transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.4s ease;
+    }
+    body.mood-night .card {
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    }
+
+    .card-soft {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+    }
+
+    .ink { color: var(--ink); }
+    .muted { color: var(--ink-muted); }
+    .subtle { color: var(--ink-subtle); }
+
+    /* Gentle handcrafted weather icon animations */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.45; }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .anim-float { animation: floatSlow 4.2s ease-in-out infinite; }
+    .anim-spin { animation: spinSlow 24s linear infinite; }
+    .anim-pulse-dot { animation: pulseDot 1.8s ease-in-out infinite; }
+    .anim-enter { animation: fadeSlideUp 0.4s ease both; }
+
+    /* Clean custom range slider for hourly scrubbing */
+    input[type="range"].time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.32);
+      outline: none;
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid #ffffff;
+      box-shadow: 0 3px 10px rgba(2, 132, 199, 0.35);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].time-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Horizontal snap carousel */
+    .snap-track {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      padding-bottom: 6px;
+    }
+    .snap-track::-webkit-scrollbar { display: none; }
+    .snap-track { scrollbar-width: none; }
+    .snap-item {
+      scroll-snap-align: start;
+      flex: 0 0 82%;
+    }
+    @media (min-width: 640px) {
+      .snap-item { flex: 0 0 46%; }
+    }
+
+    /* Tap-to-expand smooth sheet & drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 50;
+    }
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .drawer-sheet {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      max-width: 520px;
+      margin: 0 auto;
+      background: var(--surface);
+      border-top-left-radius: 26px;
+      border-top-right-radius: 26px;
+      padding: 20px 22px 28px;
+      transform: translateY(105%);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 60;
+      max-height: 82vh;
+      overflow-y: auto;
+      box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.16);
+    }
+    .drawer-sheet.open {
+      transform: translateY(0);
+    }
+
+    .tap-card:active {
+      transform: scale(0.97);
+    }
+    .temp-pop {
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+  </style>
+</head>
+<body class="mood-clear">
+  <div class="max-w-lg mx-auto px-4 pt-5 pb-12 space-y-4">
+
+    <!-- Minimal Top Bar -->
+    <header class="flex items-center justify-between gap-2 anim-enter">
+      <button id="openSearchBtn" class="flex items-center gap-2 text-left group">
+        <i data-lucide="map-pin" class="w-4 h-4 text-sky-600"></i>
+        <div>
+          <div class="flex items-center gap-1">
+            <span id="cityName" class="text-base font-bold tracking-tight">{{ default_city.name }}</span>
+            <i data-lucide="chevron-down" class="w-4 h-4 subtle group-hover:translate-y-0.5 transition"></i>
+          </div>
+          <span id="liveDotText" class="text-[11px] subtle block -mt-0.5">Live weather</span>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <button id="installPwaBtn" class="hidden card px-3 py-1.5 rounded-full text-xs font-bold text-sky-600">Install</button>
+        <button id="unitBtn" class="card px-3 py-1.5 rounded-full text-xs font-bold">°C</button>
+        <button id="notifyBtn" class="card p-2 rounded-full" title="Enable hazard notifications" aria-label="Notifications">
+          <i data-lucide="bell" id="bellIcon" class="w-4 h-4 ink"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Compact Tap-to-Open Alert Pill (only prominent when something matters) -->
+    <button id="alertBanner" class="hidden w-full text-left card rounded-2xl px-4 py-3 flex items-center justify-between gap-3 tap-card anim-enter">
+      <div class="flex items-center gap-3 min-w-0">
+        <span id="alertDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0 anim-pulse-dot"></span>
+        <div class="min-w-0">
+          <div id="alertHeadline" class="text-xs font-bold truncate">Weather alert</div>
+          <div id="alertSub" class="text-[11px] subtle truncate">Tap to see what to do</div>
+        </div>
+      </div>
+      <span class="text-[11px] font-semibold text-sky-600 shrink-0">View</span>
+    </button>
+
+    <!-- Clean Hero Card (Not cluttered!) -->
+    <section class="card rounded-3xl p-6 text-center anim-enter" style="animation-delay: 0.05s;">
+      <div class="flex justify-center mb-2">
+        <div id="heroIconBox" class="w-20 h-20 rounded-full flex items-center justify-center bg-sky-500/10 anim-float">
+          <i data-lucide="sun" class="w-11 h-11 text-amber-500"></i>
+        </div>
+      </div>
+
+      <div id="heroTemp" class="text-6xl font-extrabold tracking-tight leading-none temp-pop">--°</div>
+      <div id="heroCondition" class="text-sm font-semibold mt-2 muted">Loading...</div>
+      <div id="heroTimeTag" class="text-xs subtle mt-0.5">Right now</div>
+
+      <!-- Comfort Pill (tap for breakdown) -->
+      <div class="mt-4 flex items-center justify-center gap-2">
+        <button id="comfortBtn" class="card-soft px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 tap-card">
+          <span id="comfortEmoji" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="comfortText">Comfort --/100</span>
+          <i data-lucide="info" class="w-3.5 h-3.5 subtle"></i>
+        </button>
+      </div>
+
+      <!-- Minimal 3-stat row (tap any stat for detail tip) -->
+      <div class="grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-slate-500/10">
+        <button data-stat="humidity" class="stat-tap rounded-2xl py-2.5 px-1 hover:bg-slate-500/5 transition tap-card">
+          <div class="text-[11px] subtle">Humidity</div>
+          <div id="statHumidity" class="text-sm font-bold mt-0.5">--%</div>
+        </button>
+        <button data-stat="wind" class="stat-tap rounded-2xl py-2.5 px-1 hover:bg-slate-500/5 transition tap-card">
+          <div class="text-[11px] subtle">Wind</div>
+          <div id="statWind" class="text-sm font-bold mt-0.5">--</div>
+        </button>
+        <button data-stat="aqi" class="stat-tap rounded-2xl py-2.5 px-1 hover:bg-slate-500/5 transition tap-card">
+          <div class="text-[11px] subtle">Air (AQI)</div>
+          <div id="statAqi" class="text-sm font-bold mt-0.5">--</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- Interactive Time Scrubber Slider -->
+    <section class="card rounded-3xl p-5 anim-enter" style="animation-delay: 0.1s;">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-sm font-bold">Slide through the next 24h</h2>
+          <p id="sliderTip" class="text-xs subtle mt-0.5">Move the slider to preview temperature shifts</p>
+        </div>
+        <span id="sliderHourBadge" class="text-xs font-bold px-2.5 py-1 rounded-full card-soft">Now</span>
+      </div>
+
+      <input id="hourSlider" type="range" min="0" max="23" value="0" class="time-slider" aria-label="Hourly weather slider" />
+
+      <div class="flex justify-between text-[10px] subtle mt-2 font-medium">
+        <span>Now</span>
+        <span>+6h</span>
+        <span>+12h</span>
+        <span>+18h</span>
+        <span>+23h</span>
+      </div>
+    </section>
+
+    <!-- Quick Adjustment Tap Pills (Wear / Water / Commute) -->
+    <section class="grid grid-cols-3 gap-2.5 anim-enter" style="animation-delay: 0.14s;">
+      <button data-guide="0" class="guide-pill card rounded-2xl p-3.5 text-center tap-card hover:-translate-y-0.5">
+        <i data-lucide="shirt" class="w-5 h-5 mx-auto text-sky-600 mb-1.5"></i>
+        <div class="text-xs font-bold">Wear</div>
+        <div class="text-[10px] subtle mt-0.5">Tap to see</div>
+      </button>
+      <button data-guide="1" class="guide-pill card rounded-2xl p-3.5 text-center tap-card hover:-translate-y-0.5">
+        <i data-lucide="droplets" class="w-5 h-5 mx-auto text-cyan-600 mb-1.5"></i>
+        <div class="text-xs font-bold">Hydrate</div>
+        <div class="text-[10px] subtle mt-0.5">Tap to see</div>
+      </button>
+      <button data-guide="2" class="guide-pill card rounded-2xl p-3.5 text-center tap-card hover:-translate-y-0.5">
+        <i data-lucide="navigation" class="w-5 h-5 mx-auto text-emerald-600 mb-1.5"></i>
+        <div class="text-xs font-bold">Commute</div>
+        <div class="text-[10px] subtle mt-0.5">Tap to see</div>
+      </button>
+    </section>
+
+    <!-- Swipeable Safety Cards Carousel -->
+    <section class="anim-enter" style="animation-delay: 0.18s;">
+      <div class="flex items-center justify-between mb-2.5 px-1">
+        <h2 class="text-sm font-bold">Safety &amp; Prep Guides</h2>
+        <div class="flex items-center gap-1.5">
+          <button id="prevSlide" class="card w-7 h-7 rounded-full flex items-center justify-center tap-card" aria-label="Previous card">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <button id="nextSlide" class="card w-7 h-7 rounded-full flex items-center justify-center tap-card" aria-label="Next card">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <div id="prepCarousel" class="snap-track"></div>
+    </section>
+
+    <!-- Subtle Demo Trigger (For College Viva) -->
+    <section class="pt-1 text-center anim-enter" style="animation-delay: 0.22s;">
+      <button id="openSimBtn" class="text-[11px] font-semibold subtle hover:text-sky-600 underline underline-offset-4 transition">
+        Try weather alert demo (Heatwave · Storm · Smog · Cold Drop)
+      </button>
+    </section>
+  </div>
+
+  <!-- Shared Tap-to-Reveal Bottom Sheet Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <div id="drawerSheet" class="drawer-sheet" role="dialog" aria-modal="true">
+    <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4"></div>
+    <div class="flex items-start justify-between gap-3 mb-3">
+      <div>
+        <h3 id="drawerTitle" class="text-base font-extrabold">Details</h3>
+        <p id="drawerSubtitle" class="text-xs subtle mt-0.5"></p>
+      </div>
+      <button id="closeDrawerBtn" class="card-soft p-1.5 rounded-full" aria-label="Close">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <div id="drawerBody" class="space-y-3 text-sm muted"></div>
+  </div>
+
+  <script>
+    let currentCity = {{ default_city | tojson }};
+    let currentSim = '';
+    let unit = 'C';
+    let appData = null;
+    let notifiedKeys = new Set();
+
+    function fmtTemp(c) {
+      if (c == null) return '--°';
+      const val = unit === 'F' ? (c * 9 / 5) + 32 : c;
+      return `${Math.round(val)}°`;
+    }
+
+    function wmoMeta(code, isDay = 1) {
+      const c = Number(code);
+      if (c === 0) return { label: isDay ? 'Clear Sky' : 'Clear Night', icon: isDay ? 'sun' : 'moon', color: isDay ? 'text-amber-500 anim-spin' : 'text-indigo-300' };
+      if (c === 1 || c === 2) return { label: 'Partly Cloudy', icon: isDay ? 'cloud-sun' : 'cloud-moon', color: 'text-sky-500' };
+      if (c === 3) return { label: 'Overcast', icon: 'cloud', color: 'text-slate-400' };
+      if (c === 45 || c === 48) return { label: 'Foggy / Haze', icon: 'cloud-fog', color: 'text-slate-500' };
+      if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(c)) return { label: 'Rain', icon: 'cloud-rain', color: 'text-blue-500' };
+      if ([71, 73, 75, 85, 86].includes(c)) return { label: 'Snow', icon: 'snowflake', color: 'text-cyan-400' };
+      if ([95, 96, 99].includes(c)) return { label: 'Thunderstorm', icon: 'cloud-lightning', color: 'text-rose-500' };
+      return { label: 'Cloudy', icon: 'cloud', color: 'text-slate-400' };
+    }
+
+    function setMood(data) {
+      const body = document.body;
+      body.classList.remove('mood-clear', 'mood-heat', 'mood-rain', 'mood-storm', 'mood-cold', 'mood-smog', 'mood-night');
+      const cur = data.weather.current || {};
+      const aqi = (data.aqi || {}).us_aqi || 0;
+      const temp = Number(cur.temperature_2m || 20);
+      const code = Number(cur.weather_code || 0);
+
+      if (cur.is_day === 0 && !data.simulated_scenario) body.classList.add('mood-night');
+      else if ([95, 96, 99].includes(code)) body.classList.add('mood-storm');
+      else if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) body.classList.add('mood-rain');
+      else if (aqi >= 150) body.classList.add('mood-smog');
+      else if (temp >= 34) body.classList.add('mood-heat');
+      else if (temp <= 12) body.classList.add('mood-cold');
+      else body.classList.add('mood-clear');
+    }
+
+    function openDrawer(title, subtitle, bodyHtml) {
+      document.getElementById('drawerTitle').textContent = title;
+      document.getElementById('drawerSubtitle').textContent = subtitle || '';
+      document.getElementById('drawerBody').innerHTML = bodyHtml;
+      document.getElementById('drawerBackdrop').classList.add('open');
+      document.getElementById('drawerSheet').classList.add('open');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerBackdrop').classList.remove('open');
+      document.getElementById('drawerSheet').classList.remove('open');
+    }
+
+    function notifyUser(alert) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      const key = `${alert.id}_${currentSim}`;
+      if (notifiedKeys.has(key)) return;
+      notifiedKeys.add(key);
+      new Notification(`SkyPulse: ${alert.title}`, { body: alert.action });
+    }
+
+    async function loadWeather(sim = currentSim) {
+      currentSim = sim;
+      const params = new URLSearchParams({
+        name: currentCity.name,
+        region: currentCity.region || '',
+        country: currentCity.country || '',
+        lat: currentCity.lat,
+        lon: currentCity.lon,
+        timezone: currentCity.timezone || 'auto'
+      });
+      if (sim) params.set('simulate', sim);
+
+      const res = await fetch(`/api/weather?${params.toString()}`);
+      appData = await res.json();
+      document.getElementById('hourSlider').value = 0;
+      renderUI();
+    }
+
+    function updateHeroForHour(hourOffset) {
+      if (!appData) return;
+      const h = appData.weather.hourly || {};
+      const cur = appData.weather.current || {};
+      const tVal = hourOffset === 0 ? cur.temperature_2m : (h.temperature_2m || [])[hourOffset];
+      const cVal = hourOffset === 0 ? cur.weather_code : (h.weather_code || [])[hourOffset];
+      const rainProb = (h.precipitation_probability || [])[hourOffset] ?? 0;
+      const isoTime = (h.time || [])[hourOffset] || '';
+      const timeLabel = hourOffset === 0 ? 'Right now' : (isoTime.slice(11, 16) || `+${hourOffset}h`);
+
+      const meta = wmoMeta(cVal, cur.is_day);
+      const heroTemp = document.getElementById('heroTemp');
+      heroTemp.style.transform = 'scale(0.92)';
+      heroTemp.style.opacity = '0.5';
+      setTimeout(() => {
+        heroTemp.textContent = fmtTemp(tVal);
+        heroTemp.style.transform = 'scale(1)';
+        heroTemp.style.opacity = '1';
+      }, 90);
+
+      document.getElementById('heroCondition').textContent = meta.label;
+      document.getElementById('heroTimeTag').textContent = hourOffset === 0 ? 'Right now' : `Forecast at ${timeLabel} · ${rainProb}% rain`;
+      document.getElementById('sliderHourBadge').textContent = timeLabel;
+      document.getElementById('heroIconBox').innerHTML = `<i data-lucide="${meta.icon}" class="w-11 h-11 ${meta.color}"></i>`;
+
+      const baseTemp = Number(cur.temperature_2m || 0);
+      const diff = Number(tVal || 0) - baseTemp;
+      const tipEl = document.getElementById('sliderTip');
+      if (hourOffset === 0) {
+        tipEl.textContent = 'Drag to preview temperature & rain changes';
+      } else if (diff <= -5) {
+        tipEl.textContent = `Drops ${Math.abs(diff).toFixed(1)}°C — pack a warm layer`;
+      } else if (diff >= 5) {
+        tipEl.textContent = `Rises +${diff.toFixed(1)}°C — carry water & sun gear`;
+      } else if (rainProb >= 60) {
+        tipEl.textContent = `${rainProb}% rain chance — carry an umbrella`;
+      } else {
+        tipEl.textContent = `Steady weather (${diff >= 0 ? '+' : ''}${diff.toFixed(1)}°C vs now)`;
+      }
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderUI() {
+      if (!appData) return;
+      setMood(appData);
+
+      document.getElementById('cityName').textContent = appData.city.name;
+      document.getElementById('liveDotText').textContent = appData.simulated_scenario
+        ? `Demo: ${appData.simulated_scenario.replace('_', ' ')}`
+        : appData.is_live ? 'Live weather' : 'Offline preview';
+
+      const cur = appData.weather.current || {};
+      const aqi = appData.aqi || {};
+      const adv = appData.advisory;
+
+      document.getElementById('statHumidity').textContent = `${Math.round(cur.relative_humidity_2m || 0)}%`;
+      document.getElementById('statWind').textContent = `${Math.round(cur.wind_speed_10m || 0)} km/h`;
+      document.getElementById('statAqi').textContent = Math.round(aqi.us_aqi || 0);
+
+      const score = adv.guide.comfort_score;
+      document.getElementById('comfortText').textContent = `Comfort ${score}/100`;
+      const dot = document.getElementById('comfortEmoji');
+      dot.className = `w-2 h-2 rounded-full ${score >= 75 ? 'bg-emerald-500' : score >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`;
+
+      // Alert pill (minimal, tap to open details)
+      const banner = document.getElementById('alertBanner');
+      if (adv.alerts.length > 0) {
+        const top = adv.alerts[0];
+        banner.classList.remove('hidden');
+        document.getElementById('alertHeadline').textContent = adv.alerts.length > 1 ? `${top.title} (+${adv.alerts.length - 1} more)` : top.title;
+        document.getElementById('alertSub').textContent = `${top.when} · Tap to see safety steps`;
+        document.getElementById('alertDot').className = `w-2.5 h-2.5 rounded-full shrink-0 anim-pulse-dot ${top.severity === 'critical' ? 'bg-rose-500' : top.severity === 'warning' ? 'bg-amber-500' : 'bg-sky-500'}`;
+        adv.alerts.filter(a => a.severity !== 'advisory').forEach(notifyUser);
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      // Prep Carousel Cards (short preview + tap to expand)
+      const iconMap = { pollution: 'wind', rain: 'cloud-rain', heat: 'sun', cold: 'snowflake' };
+      const colorMap = { pollution: 'text-purple-500', rain: 'text-blue-500', heat: 'text-orange-500', cold: 'text-cyan-600' };
+      const carousel = document.getElementById('prepCarousel');
+      carousel.innerHTML = adv.guide.categories.map((cat, i) => `
+        <button data-cat-idx="${i}" class="snap-item card rounded-2xl p-4 text-left tap-card">
+          <div class="flex items-center justify-between mb-2">
+            <i data-lucide="${iconMap[cat.key] || 'shield'}" class="w-5 h-5 ${colorMap[cat.key] || 'text-sky-500'}"></i>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full card-soft">${cat.status}</span>
+          </div>
+          <div class="text-sm font-bold">${cat.title}</div>
+          <p class="text-xs subtle mt-1 line-clamp-2">${cat.tips[0]}</p>
+          <div class="text-[11px] font-semibold text-sky-600 mt-2.5">Tap for checklist →</div>
+        </button>
+      `).join('');
+
+      carousel.querySelectorAll('[data-cat-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = adv.guide.categories[Number(btn.getAttribute('data-cat-idx'))];
+          openDrawer(cat.title, cat.status, `
+            <ul class="space-y-2.5">
+              ${cat.tips.map(t => `<li class="flex items-start gap-2.5 card-soft rounded-xl p-3 text-xs"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i><span>${t}</span></li>`).join('')}
+            </ul>
+          `);
+        });
+      });
+
+      updateHeroForHour(Number(document.getElementById('hourSlider').value));
+    }
+
+    // Event Wiring
+    document.getElementById('hourSlider').addEventListener('input', e => {
+      updateHeroForHour(Number(e.target.value));
+    });
+
+    document.getElementById('prevSlide').addEventListener('click', () => {
+      document.getElementById('prepCarousel').scrollBy({ left: -260, behavior: 'smooth' });
+    });
+    document.getElementById('nextSlide').addEventListener('click', () => {
+      document.getElementById('prepCarousel').scrollBy({ left: 260, behavior: 'smooth' });
+    });
+
+    document.getElementById('unitBtn').addEventListener('click', () => {
+      unit = unit === 'C' ? 'F' : 'C';
+      document.getElementById('unitBtn').textContent = `°${unit}`;
+      updateHeroForHour(Number(document.getElementById('hourSlider').value));
+    });
+
+    document.getElementById('notifyBtn').addEventListener('click', async () => {
+      if (!('Notification' in window)) {
+        openDrawer('Notifications', 'Not supported', '<p class="text-xs">Your browser does not support desktop notifications. Alerts will still appear as the pulsing banner at the top of the app.</p>');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      const icon = document.getElementById('bellIcon');
+      if (perm === 'granted') {
+        icon.classList.add('text-amber-500');
+        openDrawer('Alerts Enabled', 'Browser notifications active', '<p class="text-xs">You will get instant popup warnings whenever drastic temperature swings, storms, heatwaves, or severe pollution are detected.</p>');
+        if (appData && appData.advisory.alerts[0]) notifyUser(appData.advisory.alerts[0]);
+      } else {
+        openDrawer('Permission Needed', 'Notifications blocked', '<p class="text-xs">Allow notifications in your browser site settings to receive proactive weather alerts.</p>');
+      }
+    });
+
+    document.getElementById('alertBanner').addEventListener('click', () => {
+      if (!appData) return;
+      const html = appData.advisory.alerts.map(a => `
+        <div class="card-soft rounded-2xl p-3.5 space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold ink">${a.title}</span>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${a.severity === 'critical' ? 'bg-rose-500/15 text-rose-600' : 'bg-amber-500/15 text-amber-700'}">${a.severity}</span>
+          </div>
+          <div class="text-[11px] subtle">${a.when} — ${a.message}</div>
+          <div class="text-xs font-semibold ink pt-1">Action: ${a.action}</div>
+        </div>
+      `).join('');
+      openDrawer('Active Weather Alerts', `${appData.advisory.alert_count} early warning(s) for ${appData.city.name}`, html);
+    });
+
+    document.getElementById('comfortBtn').addEventListener('click', () => {
+      if (!appData) return;
+      const g = appData.advisory.guide;
+      openDrawer(`Comfort Score: ${g.comfort_score}/100`, appData.city.name, `
+        <p class="text-sm ink font-medium">${g.summary}</p>
+        <p class="text-xs subtle">Calculated by our Python engine from temperature, air quality (US AQI), rain probability, and wind speed.</p>
+      `);
+    });
+
+    document.querySelectorAll('.guide-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!appData) return;
+        const item = appData.advisory.guide.quick_guide[Number(btn.getAttribute('data-guide'))];
+        openDrawer(item.label, `Tailored for ${appData.city.name}`, `<div class="card-soft rounded-2xl p-4 text-sm ink leading-relaxed">${item.text}</div>`);
+      });
+    });
+
+    document.querySelectorAll('.stat-tap').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!appData) return;
+        const cur = appData.weather.current || {};
+        const aqi = appData.aqi || {};
+        const kind = btn.getAttribute('data-stat');
+        if (kind === 'humidity') {
+          openDrawer('Humidity', `${Math.round(cur.relative_humidity_2m || 0)}% relative humidity`, '<p class="text-xs">Above 70% makes warm air feel hotter and muggier. Below 30% feels dry—stay hydrated and moisturize.</p>');
+        } else if (kind === 'wind') {
+          openDrawer('Wind Speed', `${Math.round(cur.wind_speed_10m || 0)} km/h`, '<p class="text-xs">Speeds above 30 km/h create noticeable gusts for two-wheelers and dust exposure. Above 45 km/h warrants securing loose items.</p>');
+        } else {
+          openDrawer('Air Quality (US AQI)', `Score: ${Math.round(aqi.us_aqi || 0)}`, `
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="card-soft rounded-xl p-3"><div class="subtle">PM2.5</div><div class="text-base font-bold ink mt-0.5">${Number(aqi.pm2_5 || 0).toFixed(1)} µg/m³</div></div>
+              <div class="card-soft rounded-xl p-3"><div class="subtle">PM10</div><div class="text-base font-bold ink mt-0.5">${Number(aqi.pm10 || 0).toFixed(1)} µg/m³</div></div>
+            </div>
+            <p class="text-xs subtle mt-2">0–50 Good · 51–100 Moderate · 101–150 Caution · 151+ Wear an N95 mask outdoors.</p>
+          `);
+        }
+      });
+    });
+
+    document.getElementById('openSearchBtn').addEventListener('click', () => {
+      openDrawer('Switch City', 'Search any place worldwide', `
+        <div class="flex gap-2">
+          <input id="drawerCityInput" type="text" placeholder="Type city name (e.g. Agra, Delhi, Mumbai)" class="flex-1 card-soft rounded-xl px-3.5 py-2.5 text-sm ink focus:outline-none focus:ring-2 focus:ring-sky-500/50" />
+          <button id="drawerSearchGo" class="bg-sky-600 text-white text-xs font-bold px-4 rounded-xl">Go</button>
+        </div>
+        <div id="drawerSearchResults" class="space-y-1.5 mt-2"></div>
+      `);
+      const inp = document.getElementById('drawerCityInput');
+      inp.focus();
+      const go = async () => {
+        const q = inp.value.trim();
+        if (q.length < 2) return;
+        const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+        const d = await r.json();
+        const box = document.getElementById('drawerSearchResults');
+        box.innerHTML = (d.results || []).map((c, i) => `
+          <button data-sr="${i}" class="w-full text-left card-soft rounded-xl px-3.5 py-2.5 text-xs hover:bg-sky-500/10 flex justify-between">
+            <span class="font-bold ink">${c.name}</span>
+            <span class="subtle">${[c.admin1, c.country].filter(Boolean).join(', ')}</span>
+          </button>
+        `).join('') || '<p class="text-xs subtle">No matching city found.</p>';
+        box.querySelectorAll('[data-sr]').forEach(b => {
+          b.addEventListener('click', () => {
+            const c = d.results[Number(b.getAttribute('data-sr'))];
+            currentCity = { name: c.name, region: c.admin1 || '', country: c.country || '', lat: c.latitude, lon: c.longitude, timezone: c.timezone || 'auto' };
+            closeDrawer();
+            loadWeather('');
+          });
+        });
+      };
+      document.getElementById('drawerSearchGo').addEventListener('click', go);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    });
+
+    document.getElementById('openSimBtn').addEventListener('click', () => {
+      openDrawer('Alert Demo Simulator', 'Test proactive Python warnings for your presentation', `
+        <div class="grid grid-cols-1 gap-2">
+          <button data-sim="" class="sim-choice card-soft rounded-xl p-3 text-left text-xs font-bold ink hover:bg-sky-500/10">Live Normal Weather</button>
+          <button data-sim="heatwave" class="sim-choice card-soft rounded-xl p-3 text-left text-xs font-bold text-orange-600 hover:bg-orange-500/10">Heatwave (43°C + High UV)</button>
+          <button data-sim="storm" class="sim-choice card-soft rounded-xl p-3 text-left text-xs font-bold text-rose-600 hover:bg-rose-500/10">Thunderstorm &amp; High Wind</button>
+          <button data-sim="pollution" class="sim-choice card-soft rounded-xl p-3 text-left text-xs font-bold text-purple-600 hover:bg-purple-500/10">Severe Pollution (AQI 235)</button>
+          <button data-sim="cold_drop" class="sim-choice card-soft rounded-xl p-3 text-left text-xs font-bold text-sky-700 hover:bg-sky-500/10">Sudden Temperature Drop</button>
+        </div>
+      `);
+      document.querySelectorAll('.sim-choice').forEach(b => {
+        b.addEventListener('click', () => {
+          notifiedKeys.clear();
+          closeDrawer();
+          loadWeather(b.getAttribute('data-sim'));
+        });
+      });
+    });
+
+    document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+    document.getElementById('drawerBackdrop').addEventListener('click', closeDrawer);
+
+    // PWA Service Worker & Install Prompt
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('installPwaBtn');
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installBtn) installBtn.classList.remove('hidden');
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          installBtn.classList.add('hidden');
+        }
+        deferredInstallPrompt = null;
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      if (installBtn) installBtn.classList.add('hidden');
+    });
+
+    loadWeather('');
+  </script>
+</body>
+</html>
