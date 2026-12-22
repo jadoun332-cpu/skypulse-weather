@@ -121,6 +121,26 @@ def apply_simulation_scenario(weather, aqi, scenario):
         aqi["pm2_5"] = 142.0
         aqi["pm10"] = 215.0
         weather["current"]["weather_code"] = 45
+    elif scenario == "rain":
+        weather["current"]["temperature_2m"] = 22.0
+        weather["current"]["relative_humidity_2m"] = 88
+        weather["current"]["weather_code"] = 63
+        weather["current"]["wind_speed_10m"] = 22
+        weather["daily"]["precipitation_sum"][0] = 24.5
+        weather["daily"]["precipitation_probability_max"][0] = 88
+        weather["hourly"]["weather_code"] = [63] * len(weather["hourly"]["weather_code"])
+        weather["hourly"]["precipitation_probability"] = [85] * len(weather["hourly"]["precipitation_probability"])
+    elif scenario == "snowfall":
+        weather["current"]["temperature_2m"] = -1.5
+        weather["current"]["apparent_temperature"] = -5.0
+        weather["current"]["relative_humidity_2m"] = 82
+        weather["current"]["weather_code"] = 73
+        weather["daily"]["temperature_2m_min"][0] = -4.0
+        weather["daily"]["temperature_2m_max"][0] = 1.0
+        weather["hourly"]["weather_code"] = [73] * len(weather["hourly"]["weather_code"])
+        weather["hourly"]["temperature_2m"] = [
+            round(-1.5 + (i % 12) * 0.15, 1) for i in range(len(weather["hourly"]["temperature_2m"]))
+        ]
     elif scenario == "cold_drop":
         weather["current"]["temperature_2m"] = 18.0
         weather["daily"]["temperature_2m_min"][0] = 4.2
@@ -139,6 +159,87 @@ def index():
 @app.route("/sw.js")
 def service_worker():
     return send_from_directory("static", "sw.js", mimetype="application/javascript")
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return send_from_directory("static", "favicon.png", mimetype="image/png")
+
+
+@app.route("/api/map-points")
+def get_map_points():
+    """Return live weather + AQI markers for major nearby & global cities."""
+    ref_cities = [
+        {"name": "Sikandra Rao", "lat": 27.6886, "lon": 78.3799},
+        {"name": "Aligarh", "lat": 27.8974, "lon": 78.0880},
+        {"name": "Agra", "lat": 27.1767, "lon": 78.0081},
+        {"name": "Mathura", "lat": 27.4924, "lon": 77.6737},
+        {"name": "New Delhi", "lat": 28.6139, "lon": 77.2090},
+        {"name": "Lucknow", "lat": 26.8467, "lon": 80.9462},
+        {"name": "Jaipur", "lat": 26.9124, "lon": 75.7873},
+        {"name": "Mumbai", "lat": 19.0760, "lon": 72.8777},
+        {"name": "Bengaluru", "lat": 12.9716, "lon": 77.5946},
+        {"name": "Kolkata", "lat": 22.5726, "lon": 88.3639},
+    ]
+    lats = ",".join(str(c["lat"]) for c in ref_cities)
+    lons = ",".join(str(c["lon"]) for c in ref_cities)
+    points = []
+    try:
+        w_resp = requests.get(
+            FORECAST_URL,
+            params={
+                "latitude": lats,
+                "longitude": lons,
+                "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation,weather_code",
+            },
+            timeout=6,
+        )
+        w_resp.raise_for_status()
+        w_list = w_resp.json()
+        if isinstance(w_list, dict):
+            w_list = [w_list]
+
+        a_resp = requests.get(
+            AQI_URL,
+            params={"latitude": lats, "longitude": lons, "current": "us_aqi,pm2_5"},
+            timeout=6,
+        )
+        a_list = a_resp.json() if a_resp.ok else []
+        if isinstance(a_list, dict):
+            a_list = [a_list]
+
+        for idx, c in enumerate(ref_cities):
+            wc = (w_list[idx].get("current", {}) if idx < len(w_list) else {})
+            ac = (a_list[idx].get("current", {}) if idx < len(a_list) else {})
+            points.append({
+                "name": c["name"],
+                "lat": c["lat"],
+                "lon": c["lon"],
+                "temp": wc.get("temperature_2m"),
+                "humidity": wc.get("relative_humidity_2m"),
+                "wind": wc.get("wind_speed_10m"),
+                "precip": wc.get("precipitation", 0),
+                "code": wc.get("weather_code", 0),
+                "aqi": ac.get("us_aqi", 75),
+                "pm25": ac.get("pm2_5", 22),
+            })
+        return jsonify({"points": points, "live": True})
+    except requests.RequestException:
+        fallback_aqi = [78, 92, 112, 85, 165, 98, 72, 64, 42, 108]
+        for idx, c in enumerate(ref_cities):
+            points.append({
+                "name": c["name"],
+                "lat": c["lat"],
+                "lon": c["lon"],
+                "temp": 18 + (idx % 5) * 2,
+                "humidity": 55 + (idx % 4) * 5,
+                "wind": 10 + idx,
+                "precip": 0,
+                "code": 1,
+                "aqi": fallback_aqi[idx],
+                "pm25": round(fallback_aqi[idx] * 0.35, 1),
+            })
+        return jsonify({"points": points, "live": False})
 
 
 @app.route("/api/search")
